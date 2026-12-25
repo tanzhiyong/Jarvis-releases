@@ -1,6 +1,6 @@
 # 第三方来源和许可
 
-各组件的版权及许可归其权利人所有。以下列出安装包使用的第三方内容，Jarvis 自有部分保留权利。
+各组件的版权及许可归其权利人所有。以下列出安装包使用的第三方内容，Jarvis 自有部分保留权利。Android 打包时会清理 MediaPipe、ONNX Runtime 和 sherpa-onnx 原生库中记录的构建机器路径。
 
 - **openWakeWord v0.5.1**，David Scripka。“嘿 Jarvis”唤醒使用 `mel.onnx`、`embed.onnx`、`hey.onnx`。文件仅重命名，内容未修改。模型按 **CC BY-NC-SA 4.0 许可，仅限非商业使用**。分享时保留署名和许可说明，改编后分享须沿用同一许可。[openWakeWord](https://github.com/dscripka/openWakeWord) · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 - **sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01**，中文关键词模型，含 `encoder.onnx`、`decoder.onnx`、`joiner.onnx` 和 `tokens.txt`。随包包含 **sherpa-onnx 运行时 2.0.4**，按 Apache License 2.0 许可。[模型及项目来源](https://github.com/k2-fsa/sherpa-onnx) · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
