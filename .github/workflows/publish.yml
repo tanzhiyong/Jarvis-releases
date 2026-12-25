@@ -1,0 +1,89 @@
+name: 接收并发布 Jarvis 安装包
+
+on:
+  push:
+    branches: ['incoming/v*/*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: 接收安装包片段
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 重组并核对 SHA-256
+        id: payload
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import re
+          from pathlib import Path
+
+          ref = os.environ['GITHUB_REF']
+          match = re.fullmatch(r'refs/heads/incoming/(v(\d+\.\d+\.\d+))/(\d+-\d+)', ref, re.ASCII)
+          if not match:
+              raise SystemExit('临时分支名不符合发布格式')
+          tag, version, _ = match.groups()
+          payload = Path('payload')
+          manifest = payload / 'SHA256SUMS'
+          names = {f'Jarvis-{version}.apk', f'Jarvis-{version}-mac.zip'}
+          declared = {}
+          for line in manifest.read_text(encoding='ascii').splitlines():
+              fields = line.split('  ', 1)
+              if len(fields) != 2:
+                  raise SystemExit('SHA-256 清单格式错误')
+              digest, name = fields
+              if name not in names or name in declared or not re.fullmatch(r'[a-f0-9]{64}', digest):
+                  raise SystemExit('SHA-256 清单有重复或未知的安装包')
+              declared[name] = digest
+          if declared.keys() != names:
+              raise SystemExit('SHA-256 清单没有列出两个安装包')
+          output = Path(os.environ['RUNNER_TEMP']) / 'jarvis-dist'
+          output.mkdir()
+          known = {manifest}
+          for name, expected in sorted(declared.items()):
+              parts = sorted(payload.glob(f'{name}.part-*'))
+              if not parts or parts != [payload / f'{name}.part-{i:03d}' for i in range(len(parts))]:
+                  raise SystemExit('安装包的片段不连续')
+              known.update(parts)
+              sha256 = hashlib.sha256()
+              with (output / name).open('wb') as dest:
+                  for part in parts:
+                      if not part.is_file() or part.is_symlink() or not (0 < part.stat().st_size <= 50 * 1024 * 1024):
+                          raise SystemExit('安装包片段不符合大小限制')
+                      with part.open('rb') as source:
+                          while block := source.read(1024 * 1024):
+                              dest.write(block)
+                              sha256.update(block)
+              if sha256.hexdigest() != expected:
+                  raise SystemExit('重组后的 SHA-256 不匹配')
+              print(f'{name}  {(output / name).stat().st_size} bytes')
+          if set(payload.iterdir()) != known:
+              raise SystemExit('临时分支有未知载荷')
+          (output / 'SHA256SUMS').write_bytes(manifest.read_bytes())
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print(f'tag={tag}', file=out)
+          PY
+      - name: 创建预发布并删除临时分支
+        shell: bash
+        env:
+          TAG: ${{ steps.payload.outputs.tag }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target main --prerelease --latest=false \
+            --title "Jarvis ${TAG#v}" --notes 'Android 和 macOS 安装包。安装方法和第三方许可见仓库说明。' \
+            "$RUNNER_TEMP/jarvis-dist/"*
+          gh api --silent -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/${GITHUB_REF#refs/}"
