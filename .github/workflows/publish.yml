@@ -78,7 +78,7 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               print(f'tag={tag}', file=out)
           PY
-      - name: 创建预发布并删除临时分支
+      - name: 创建预发布
         shell: bash
         env:
           TAG: ${{ steps.payload.outputs.tag }}
@@ -86,4 +86,9 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target main --prerelease --latest=false \
             --title "Jarvis ${TAG#v}" --notes 'Android 和 macOS 安装包。安装方法和第三方许可见仓库说明。' \
             "$RUNNER_TEMP/jarvis-dist/"*
+      - name: 删除临时分支
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/incoming/* ]]
           gh api --silent -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/${GITHUB_REF#refs/}"
